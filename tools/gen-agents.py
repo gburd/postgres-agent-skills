@@ -24,6 +24,18 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = sys.argv[1] if len(sys.argv) > 1 else REPO
 BASE = "https://pg.ddx.io/skills/"
 
+# How fast a client may go (https://pg.ddx.io/how-to#rates). agents-json v1.0 has no rate
+# field and rejects unknown keys, so the rule rides in the site description and in an
+# agents.txt comment, written once here so the two say the same.
+RATES = (
+    "Rates: anonymous crawlers Crawl-delay 2 (robots.txt). A tool that names itself in its "
+    "User-Agent (name/version and a contact URL) and fetches on its user's click may make up "
+    "to 4 requests a second, with up to 4 in flight, on the cheap paths (t.mbox.gz, the JSON "
+    "search, info.json, raw, feeds, /api/v2/, /mcp); one at a time for git clone, the mbox "
+    "downloads and /c/. On HTTP 429, wait the Retry-After seconds. "
+    "See https://pg.ddx.io/how-to#rates."
+)
+
 SITE = {
     "name": "pg.ddx.io",
     "url": "https://pg.ddx.io",
@@ -31,7 +43,7 @@ SITE = {
         "Free, read-only, public mirror of the PostgreSQL community archives "
         "since 1991: every mailing list, the git history of postgres and its "
         "ecosystem, commitfest, buildfarm, docs and wiki, cross-linked from "
-        "discussion to commit. No login, no API key."
+        "discussion to commit. No login, no API key. " + RATES
     ),
 }
 MCP = [{
@@ -134,6 +146,7 @@ def main():
         # agents.txt has no UTCP directive, and an unknown key is only a warning; a comment
         # is ignored by every parser.
         "# UTCP manual (the JSON API as http tools): https://pg.ddx.io/utcp",
+        "# " + RATES,
         # Same: no directive for a code browser. Crawlers: rendered per request, so clone.
         "# Code at a commit (HTML, rendered per request): https://pg.ddx.io/c/<repo>/<rev>/<path>"
         "; for whole trees git clone the upstream (postgres:"
