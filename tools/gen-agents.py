@@ -24,10 +24,18 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = sys.argv[1] if len(sys.argv) > 1 else REPO
 BASE = "https://pg.ddx.io/skills/"
 
-# How fast a client may go (https://pg.ddx.io/how-to#rates). agents-json v1.0 has no rate
-# field and rejects unknown keys, so the rule rides in the site description and in an
-# agents.txt comment, written once here so the two say the same.
+# How fast a client may go, and the bulk routes to use instead
+# (https://pg.ddx.io/how-to#rates).  agents-json v1.0 has no rate field and rejects unknown
+# keys, so the rule rides in the site description and in an agents.txt comment, written once
+# here so the two say the same.
 RATES = (
+    "Page crawling is rate-limited on purpose: pg.ddx.io is one server and renders pages per "
+    "request. For bulk data use the routes built for it, cheaper for both sides and complete: "
+    "mail by git clone https://pg.ddx.io/m/<list>.git (then git fetch), one commit per message, "
+    "or anonymous read-only IMAP at imap.pg.ddx.io:993 (imapsync, mbsync, offlineimap), or NNTP "
+    "and POP3 (see /how-to); code by git clone from each project's own upstream (postgres: "
+    "https://git.postgresql.org/git/postgresql.git), not the /c/ browser; questions through the "
+    "MCP server. "
     "Rates: anonymous crawlers Crawl-delay 2 (robots.txt). A tool that names itself in its "
     "User-Agent (name/version and a contact URL) and fetches on its user's click may make up "
     "to 4 requests a second, with up to 4 in flight, on the cheap paths (t.mbox.gz, the JSON "
