@@ -53,7 +53,8 @@ MCP = [{
         "Anonymous, read-only tools over the whole archive: retrieve_context "
         "(cited passages within a token budget), hybrid_search, get_thread, "
         "get_message, git_search, commit_history, plus commitfest, buildfarm, "
-        "docs, wiki and code-intelligence tools. See https://pg.ddx.io/mcp-tools."
+        "docs, wiki and code-intelligence tools. See https://pg.ddx.io/mcp-tools. "
+        "Server Card (draft SEP-2127 format): https://pg.ddx.io/mcp/server-card."
     ),
 }]
 
@@ -141,6 +142,9 @@ def main():
         "# agents.txt",
         "# Standard: https://agents-txt.com",
         "# JSON: https://pg.ddx.io/agents.json",
+        # No directive for these either. Both formats are drafts (SEP-2127, AI Catalog 0.9).
+        "# MCP Server Card (draft): https://pg.ddx.io/mcp/server-card"
+        "; AI Catalog (draft): https://pg.ddx.io/.well-known/ai-catalog.json",
         "",
         "MCP: https://pg.ddx.io/mcp",
         # agents.txt has no UTCP directive, and an unknown key is only a warning; a comment
