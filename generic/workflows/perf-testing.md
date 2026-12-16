@@ -17,7 +17,9 @@ make -s -j$(nproc) && make install
 # 2. Disable everything that randomises wall-clock measurement.
 echo 1 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo  # Intel
 # echo 0 | sudo tee /sys/devices/system/cpu/cpufreq/boost        # AMD
-sudo cpupower idle-set -D0
+sudo cpupower frequency-set -g performance    # and check EPP reads "performance"
+sudo cpupower idle-set -D5                    # deep idle states off everywhere
+sudo cpupower -c 1,17 idle-set -D0            # all idle states off on the pinned CPUs only
 # DO NOT do this on a production system.
 
 # 3. Pin the test to specific cores.
@@ -259,10 +261,12 @@ Workarounds:
 
 - **Disable lower C-states** (measurement only):
   ```sh
-  sudo cpupower idle-set -D0           # all cores
-  sudo cpupower -c 11,12 idle-set -D0  # specific cores
+  sudo cpupower idle-set -D5           # deep states off on every core
+  sudo cpupower -c 11,12 idle-set -D0  # every state off on the pinned cores
   ```
-  *DO NOT do this in production*. Reduces turbo headroom.
+  *DO NOT do this in production*. Freund's later practice is exactly this
+  split: all-core `-D0` (or `idle=poll`) removes boost headroom and made a
+  pipelined run slower, while the per-core form gave the best result.
   Re-enable: `sudo cpupower idle-set -E`.
 - **Use batching** (pipelining, `DO $$ ... LOOP $$ LANGUAGE plpgsql`)
   to reduce wake/idle cycles.

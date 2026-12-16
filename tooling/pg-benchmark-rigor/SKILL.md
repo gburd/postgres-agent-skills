@@ -13,7 +13,7 @@ description: >
 license: CC0-1.0
 metadata:
   author: ddx
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # PostgreSQL benchmark rigor
@@ -73,11 +73,14 @@ results (CPU model, compiler version and separate builds all move numbers).
 | Boost off (Intel) | `echo 1 \| sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo` (only with the `intel_pstate` driver) | slower but predictable |
 | Boost off (AMD) | `echo 0 \| sudo tee /sys/devices/system/cpu/cpufreq/boost`; if absent, check `scaling_driver` | same |
 | Governor | `cpupower frequency-set -g performance` | ~160 ms vs ~280 ms swings in one hackers thread became much more stable with this plus boost off |
-| Idle states | `cpupower idle-set -D0` (undo `-E`), or boot `idle=poll` | latency after idle is ~5x higher; both options cost turbo headroom and power |
+| EPP (HWP) | `energy_performance_preference` = `performance` on every CPU; read it back | Freund once left governor and EPP at their defaults: "approximately makes no difference with the patch applied, and a 2x difference for HEAD" |
+| Idle states | system-wide `cpupower idle-set -D5` (drops only deep states); on the CPUs the run is pinned to, `cpupower -c <cpus> idle-set -D0` (or `-D1`); undo with `-E` | Freund: all-core `-D0` and `idle=poll` are "terrible, preventing real boosting"; per-core disable keeps the low-latency wakeups without the clock loss. Record the cpuidle governor (menu, teo, ladder): it changes the result |
 | Pinning | `numactl --physcpubind=<cpus>`; pinning the postmaster pins its children | cores differ (boost up to 15%, P/E cores, memory distance, interrupts) |
 | Client placement | record it | same-core vs different-core client/server moved single-client `pgbench -S` by 6% |
-| THP | `never` for `enabled` and `defrag` | background compaction stalls |
-| SMT / ASLR / shielding | offline siblings, `randomize_va_space=0`, `cset shield` (cgroup v1; on v2 use `isolcpus=`/`nohz_full=` or a cpuset partition) | LLVM reports under 0.1% variation with these |
+| THP | `madvise` (the usual default) for `enabled`; avoid `never` without evidence | Freund (2022): "I really don't see a reason to ever set ... to 'never', rather than just 'madvise'"; code-on-huge-pages needs THP not `never` |
+| Huge pages | `huge_pages=on` with 2 MB pages reserved per NUMA node, sized with `postgres -C shared_memory_size_in_huge_pages`; not 1 GB pages | TLB misses otherwise dominate; 1 GB pages "can cause a lot more contention" |
+| SMT | measure both; on Sapphire Rapids read-only OLTP was clearly worse with SMT on (Freund, 2026), on Zen 4 the reverse. Off at runtime: `echo off > /sys/devices/system/cpu/smt/control` | per-platform, not a rule; state which you used |
+| ASLR / shielding | `randomize_va_space=0`, `cset shield` (cgroup v1; on v2 use `isolcpus=`/`nohz_full=` or a cpuset partition) | LLVM reports under 0.1% variation with these |
 | SSD state | `fstrim -v`, over-provision, use a small part of the drive, rest between write-heavy runs | write throughput degrades run over run |
 | Caches (cold runs) | `pg_buffercache_evict_relation()` (PG 18+, `pg_buffercache` extension, superuser), `sync; echo 3 > /proc/sys/vm/drop_caches` | neither clears the SSD's own DRAM cache |
 | Counters | `perf stat -e cycles true` must show hardware events | when a hypervisor hides the PMU, perf falls back to timer sampling, which is very inaccurate |
@@ -110,6 +113,37 @@ you could not set.
    from ~500k to ~350k tps around 22 clients; pinning moved the dip, pipelining
    removed it, an idle-priority CPU burner raised throughput, and the cause is
    unresolved. Vary client count and try pipelining before trusting a curve.
+8. **Place by NUMA node, deliberately.** Run server and pgbench under
+   `numactl --cpunodebind=N --membind=N` when the data set fits one node, and
+   put IO-bound runs on the node that owns the storage controller
+   (`/sys/class/nvme/nvmeX/device/numa_node`). Interleaving (`--interleave=all`)
+   steadies placement but costs Freund's measured 10-20%; use it only when the
+   run must span nodes, and say so.
+
+## 2a. PostgreSQL settings for comparisons
+
+Freund's baseline, each item cited in `references/sources.md`; change one only
+when it is what you are measuring:
+
+- `autovacuum=off` and `VACUUM (FREEZE, ANALYZE)` after load ("I always do
+  that for comparative benchmarks, too much variance").
+- `max_parallel_workers_per_gather=0`, `jit=off`, no `pg_stat_statements`.
+- `huge_pages=on` (not `try`), reserved as in the preflight.
+- A large `max_wal_size` (he uses 100-150 GB) and the workload run once
+  before measuring, so WAL segments already exist; a timed checkpoint either
+  outside the window or forced on purpose. `log_checkpoints=on`.
+- WAL on a different device (or at least file system) from data; XFS or ext4,
+  never a CoW file system. `fstrim` between write runs, and keep the drive
+  mostly empty.
+- Before a commit-latency or WAL benchmark, measure the drive's flush rate
+  with Freund's fio probe (`--sync=dsync`, `--fdatasync=1` and a non-durable
+  4 kB write, `--size=8MB --runtime 3`) and report it: client SSDs often have
+  slow flushes, and then low-client `synchronous_commit=on` numbers measure
+  the drive.
+- Build with `-O3` (or `-O2`), no assertions, frame pointers; let the build's
+  dirty pages drain (`Dirty:` in `/proc/meminfo`) before the first run.
+- For IO work, run both `io_method=worker` and `io_uring`; use
+  `debug_io_direct=data` only for IO experiments.
 
 ## 3. Statistics
 
@@ -156,10 +190,10 @@ you could not set.
 | write runs degrade over a session | SSD state | `fstrim`, rest, rerun |
 | unrelated change or relink, 1-5% shift | code layout | shuffled multi-build |
 | fast on one core, slow on another | core variation, interrupts | pin to other cores |
-| low-client latency worse after idle | C-states | `idle-set -D0`, compare |
+| low-client latency worse after idle | C-states | `cpupower -c <pinned cpus> idle-set -D0`, compare |
 | dip at one client count | scheduler + idle interaction | pin, pipeline, idle-priority filler |
 | first runs after restart slow | shmem page faults, cold caches | longer warm-up |
-| random multi-ms stalls | THP compaction | THP `never` |
+| random multi-ms stalls | THP compaction | set `defrag` to `defer+madvise` or `never` for one run, compare |
 | coarse, odd perf profile | no hardware counters | check for virtualisation |
 | moved with no config change | host, firmware or microcode changed | diff the environment record |
 
