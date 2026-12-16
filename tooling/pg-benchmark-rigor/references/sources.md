@@ -1,7 +1,8 @@
 # Sources and the cloud-vs-owned-hardware matrix
 
 Every rule in [`../SKILL.md`](../SKILL.md) traces to one of these. Each figure
-was checked against the source text on 2026-10-20. Where a line is our
+was checked against the source text on 2026-10-20 (the Freund entries on idle
+states, EPP, THP and SMT on 2026-12-16). Where a line is our
 inference rather than a quote, it says **[inferred]**; where we looked and found
 nothing, it says **[not found]**.
 
@@ -40,6 +41,65 @@ nothing, it says **[not found]**.
   core"; one machine had light noise with everything pinned to the other
   socket, the other was entirely idle; he removed the script's `sleep 10` "to
   reduce runtimes, the results seem stable enough anyway".
+- **Andres Freund, idle states on single-client pgbench**, pgsql-hackers,
+  2023-11-15:
+  <https://postgr.es/m/20231115180433.p3eeaczbam5zxdz5@awork3.anarazel.de>.
+  All-core `-D0` with pipelining fell to 727 tps against 948 before; per-core
+  `cpupower -c 10,11 idle-set -D0` gave 1064. "realistically you'd never use
+  -D0 ... If I use a more sensible -D5 system-wide and run the pgbench from
+  earlier, I get the performance *and* sensible power usage". In 2025 he
+  disabled idle "just for that core (disabling it for all cores sometimes
+  leads to slowness due to less clock boost headroom)":
+  <https://postgr.es/m/nyzjwfntxx7lcdvzdac2bdz4rhy5cd553mpva2zfqejedu6qvx@66rrj6ob3iyy>.
+- **Andres Freund, Kernel Recipes**, 2026-09-23:
+  <https://anarazel.de/talks/2026-09-23-kernel-recipes-postgres-linux/>.
+  "idle=poll or cpuidle idle-set -D0 makes it often better - but those are
+  terrible, preventing real boosting, increase power"; 1 GB huge pages "can
+  cause a lot more contention" than 2 MB ones.
+- **Andres Freund, governor and EPP**, pgsql-hackers, 2023-03-25:
+  <https://postgr.es/m/20230325050358.33kudkj75qqsde3g@awork3.anarazel.de>.
+  He had not set `scaling_governor` and `energy_performance_preference` to
+  `performance`: "that approximately makes no difference with the patch
+  applied, and a 2x difference for HEAD".
+- **Andres Freund, THP**, pgsql-hackers, 2022-11-06:
+  <https://postgr.es/m/20221106181614.c5by4ijbjmtq5h3v@awork3.anarazel.de>.
+  "I really don't see a reason to ever set
+  /sys/kernel/mm/transparent_hugepage/enabled to 'never', rather than just
+  'madvise'." This replaces his 2017 advice to disable THP.
+- **Andres Freund, SMT on Sapphire Rapids**, Mastodon, 2026-10-16:
+  <https://mastodon.social/@AndresFreundTec/117451880154287664>. "Pretty
+  surprised by the degree of negative effect of having SMT / hyperthreading
+  enabled in this postgres readonly OLTP benchmark ... on a 2x Xeon Gold 6442Y
+  workstation". The same sweep found idle states off "a substantial gain for
+  menu and teo governors, but not for ladder" (117452083720963942), and the
+  opposite SMT result on a Zen 4 laptop (117452402974180997).
+- **Andres Freund, benchmark settings**, pgsql-hackers:
+  `-c autovacuum=0 # I always do that for comparative benchmarks, too much
+  variance` (<https://postgr.es/m/20230630234404.ln26g67vatp2o65s@awork3.anarazel.de>,
+  2023-06-30); `jit=0 -c max_parallel_workers_per_gather=0`, "largely just
+  to reduce variance" (<https://postgr.es/m/20200606041146.slqfg7cuptx27tuy@alap3.anarazel.de>,
+  2020-06-06); pg_stat_statements "has measurable impact for single threaded
+  readonly pgbench" (<https://postgr.es/m/btsjlfnqge3y6yypkwe7yvhv2tcopt6pug7gigz6xaha2iemkw@lflv3psi7xoz>,
+  2025-08-19); `max_wal_size = 150GB and the workload ran a few times to
+  ensure WAL is already allocated` (<https://postgr.es/m/6ykez6chr5wfiveuv2iby236mb7ab6fqwpxghppdi5ugb4kdyt@lkrn4maox2wj>,
+  2025-01-16); `huge_pages=on` "Otherwise TLB misses will be a significant
+  factor" (<https://postgr.es/m/20200904185304.bs27ufejpujp5azx@alap3.anarazel.de>,
+  2020-09-04); WAL on "a separate disk (or even partition)"
+  (<https://postgr.es/m/20180921162624.jb63srqwnyfnx4bt@alap3.anarazel.de>,
+  2018-09-21); a rebuilt optimised build leaves "something like 1GB of dirty
+  data" unflushed when the benchmark starts
+  (<https://postgr.es/m/20231115202133.4iqp5u6ekmpzgaqr@awork3.anarazel.de>,
+  2023-11-15).
+- **Andres Freund, NUMA vs PostgreSQL**, PGConf.EU, 2024-10-23:
+  <https://anarazel.de/talks/2024-10-23-pgconf-eu-numa-vs-postgresql/>.
+  Interleaving costs "~10-20% perf loss" for memory that should be local;
+  "Faster to do IO on NUMA node that has PCIe device attached".
+- **Andres Freund, SSD flush latency**, Mastodon: a fio probe of `dsync`,
+  `fdatasync` and non-durable 4 kB writes
+  (<https://mastodon.social/@AndresFreundTec/112470528859520714>, 2024-05-20);
+  "Every generation of Samsung client NVMe is getting slower fsync ... I've
+  basically given up on using them"
+  (<https://mastodon.social/@AndresFreundTec/113861193262695765>, 2025-01-20).
 - **Andres Freund on Oxide and Friends, "Discovering the XZ Backdoor"**:
   <https://oxide-and-friends.transistor.fm/episodes/discovering-the-xz-backdoor-with-andres-freund/transcript>.
   Repeated benchmark runs "varied a bit too much for my liking", so he checked
@@ -177,14 +237,20 @@ Notes:
 
 ## Where sources disagree
 
-- **Idle states:** Freund uses `cpupower idle-set -D0`; Vondra suggests
-  `idle=poll`; both cost turbo headroom, and `idle-set -D 1` did nothing on one
-  of Vondra's Xeons. Pick one, record it, and check it took effect.
+- **Idle states:** Freund's 2023 slides use `cpupower idle-set -D0`, and
+  Vondra suggests `idle=poll`; Freund's later practice (2023-11 onward) is
+  `-D5` system-wide plus a full disable on the pinned cores only, and in 2026
+  he calls `idle=poll` and all-core `-D0` "terrible". `idle-set -D 1` did
+  nothing on one of Vondra's Xeons. The skill follows Freund's later
+  practice; record what you set and check it took effect.
 - **Pinning:** reduces noise (Freund), but is not a fix and can hide real
   behaviour (Vondra). Report pinned results as pinned.
-- **THP vs code on huge pages:** Vondra turns THP off; Freund wants code on
-  huge pages. Only the `tmpfs huge=always` route works with THP `never`; the
+- **THP:** Vondra turns THP off; Freund since 2022 leaves it at `madvise`
+  and wants code on huge pages. The skill follows Freund. Only the
+  `tmpfs huge=always` route puts code on huge pages when THP is `never`; the
   link-flag route relies on `READ_ONLY_THP_FOR_FS` and THP enabled.
+- **SMT:** LLVM's guide offlines siblings for all workloads; Freund's data
+  shows the PostgreSQL effect depends on the platform, so measure it.
 - **Minimum vs median:** Chen & Revels use the minimum for microbenchmarks;
   Vondra uses mean/median across builds for throughput. The skill uses the
   minimum inside one binary and the median across shuffled builds; that split
