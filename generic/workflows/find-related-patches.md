@@ -34,15 +34,7 @@ Find every version submitted:
 search(query: "s:[PATCH topic", inbox: "pgsql-hackers")
 ```
 
-### 4. Get Patch Series Details (if forge PR exists)
-
-If the patch is tracked via a forge pull request:
-
-```
-get_patch_series(pr_url: "https://github.com/postgresql/postgresql/pull/NNN")
-```
-
-### 5. Read Cover Letters
+### 4. Read Cover Letters
 
 Cover letters (`[PATCH vN 0/M]`) explain what changed between versions:
 
@@ -51,15 +43,7 @@ search(query: "s:[PATCH v2 0/ topic", inbox: "pgsql-hackers")
 get_message(message_id: "<cover-letter-id>")
 ```
 
-### 6. Check Upstream Status
-
-Determine if a patch was merged:
-
-```
-check_upstream_status(pr_url: "https://...")
-```
-
-### 7. Find Review Discussion
+### 5. Find Review Discussion
 
 ```
 get_thread(message_id: "<patch-message-id>")

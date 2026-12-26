@@ -113,9 +113,6 @@ find_imports(path: "src/backend/executor/nodeModifyTable.c")
 search(query: "s:MERGE", inbox: "pgsql-committers")
 git_search(query: "MERGE statement")
 
-# Or check upstream status if it was submitted via forge
-check_upstream_status(pr_url: "https://github.com/...")
-
 # Find the final commit
 git_log(path: "src/backend/executor/nodeModifyTable.c")
 ```
