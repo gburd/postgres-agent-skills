@@ -65,6 +65,7 @@ Round-trip elimination, bulk loading, pagination.
 - `data-batch-inserts` — multi-row INSERT and COPY
 - `data-pagination` — keyset pagination over OFFSET
 - `data-upsert` — INSERT ... ON CONFLICT done right
+- `data-safe-writes` — count, sample, and declare expected rows before UPDATE/DELETE
 
 ## 7. Monitoring & diagnostics (`monitor-`)
 **Impact:** MEDIUM
