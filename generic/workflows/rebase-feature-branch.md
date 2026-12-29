@@ -259,6 +259,8 @@ silently sneaking through.
   `git_analyze_authors`, `git_analyze_churn`, `git_analyze_activity`
 - (When chained into) `forward-port-cold-branch.md`: that skill itself uses
   `get_message`, `get_attachment` for message-id inputs.
+- The `git_analyze_*` tools are listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`;
+  a call on `/mcp` still works.
 
 ## Failure modes
 

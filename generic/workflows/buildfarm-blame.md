@@ -258,6 +258,8 @@ Action: prepare s390x fix for dragonet; nothing else owed.
 - Git: `git_log`, `git_show_file`, `git_diff`, `git_blame`, `git_search`
 - Archive: `search`, `get_new_messages`, `get_thread`, `get_message`,
   `find_related_discussions`
+- `find_entries_with_failures_on` is listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`;
+  a call on `/mcp` still works.
 
 ## Failure modes
 

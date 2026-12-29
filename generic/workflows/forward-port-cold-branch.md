@@ -175,6 +175,7 @@ After resolution, hand off to `rebase-feature-branch.md` for the build-and-test 
 - Mail: `get_message`, `get_message_headers`, `get_attachment`, `search`, `find_related_discussions`
 - Git history: `git_log`, `git_show_file`, `git_diff`, `git_blame`, `git_search`
 - Git analytics: `git_analyze_coupling`, `git_analyze_hotspots`, `git_analyze_authors`, `git_analyze_churn`, `git_analyze_activity`
+- The `git_analyze_*` tools are listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`; a call on `/mcp` still works.
 
 ## Failure modes
 

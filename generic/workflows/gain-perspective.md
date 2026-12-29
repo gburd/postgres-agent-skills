@@ -311,6 +311,8 @@ the verdict — put it at the top of the brief.
   `git_log`, `git_blame`, `git_search`
 - Wiki / docs: `search_wiki`, `get_wiki_page`, `search_docs`,
   `get_doc_page`
+- `semantic_search_code` is listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`; a call
+  on `/mcp` still works.
 
 ## Failure modes
 

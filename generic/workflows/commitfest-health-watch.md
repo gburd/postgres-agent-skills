@@ -271,6 +271,9 @@ investigate FreeBSD/x86_64 schema-qualification path.
   `find_breaks`, `list_animals`, `get_animal`, `animal_history`,
   `find_failing_runs`, `find_entries_with_failures_on`,
   `animal_owner_contributions`
+- `entry_branches`, `commitfest_stats`, `find_passing_long_pending`,
+  `find_patches_by_platform_status`, and `find_entries_with_failures_on` are
+  listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`; a call on `/mcp` still works.
 
 ## Failure modes
 

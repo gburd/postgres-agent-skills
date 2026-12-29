@@ -112,3 +112,4 @@ semantic_search_code(query: "select cheapest path from alternatives")
 - After finding one relevant symbol, use call graph navigation to discover related ones
 - PostgreSQL uses descriptive function names — once you find one, you can often guess related names
 - The community detection (`get_communities`) groups functionally related code, useful for understanding modules
+- `semantic_search_code` and `get_community` are listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`; a call on `/mcp` still works

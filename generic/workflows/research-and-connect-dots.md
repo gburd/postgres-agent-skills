@@ -144,6 +144,7 @@ Pick the "what to read first" trio by this rule of thumb:
 - Mail: `search`, `hybrid_search`, `find_similar_messages`, `find_related_discussions`, `get_thread`, `get_message`, `get_new_messages`
 - Git: `git_search`, `git_log`, `git_blame`, `git_analyze_hotspots`, `git_analyze_authors`, `git_analyze_churn`, `git_analyze_activity`
 - Code: `search_symbols`, `hybrid_search_code`, `semantic_search_code`, `get_symbol`, `get_callers`, `get_callees`, `blame_symbol`
+- The `git_analyze_*` tools, `semantic_search_code`, and `embedding_status` are listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`; a call on `/mcp` still works.
 
 ## Failure modes
 

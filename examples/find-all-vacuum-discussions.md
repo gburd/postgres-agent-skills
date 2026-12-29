@@ -115,6 +115,8 @@ git_log(path: "src/backend/access/heap/vacuumlazy.c")
 git_blame(path: "src/backend/access/heap/vacuumlazy.c")
 ```
 
+`git_analyze_churn` is listed on `https://pg.ddx.io/mcp/full`, not on `/mcp`; a call on `/mcp` still works.
+
 ## Synthesis
 
 After completing these searches, you can construct a narrative:
