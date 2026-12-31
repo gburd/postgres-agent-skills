@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Self-check for .githooks/pre-push, in a throwaway repository with a made-up token.
+
+Every kind of push goes through when its new commits are clean and is blocked when one of them
+adds the token.  The remote holds an old finding, which must not stop a later push.  Needs
+gitleaks in PATH.  The same file is in ddx/site and ddx/skills.
+"""
+
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+# Split, so that a scan of this file finds nothing.
+TOKEN = "ghp_" + "Zx9Qw3Er7Ty1Ui5Op2" + "As8Df4Gh6Jk0LzXcVb"
+TOOLS = ["bash", "env", "git", "sed", "awk", "cat", "dirname"]
+
+
+def script(path, text):
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("#!/usr/bin/env bash\n" + text)
+    path.chmod(0o755)
+
+
+class Lab:
+    """A checkout with the hooks installed, and its bare remote."""
+
+    def __init__(self, d):
+        self.d, self.work, self.bare, self.n = d, d / "work", d / "origin.git", 0
+        # A log format of the user's own, with which gitleaks counts no commits.
+        (d / "gitconfig").write_text('[format]\n\tpretty = "%h %s"\n')
+        self.env = {**os.environ, "HOME": str(d), "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_CONFIG_GLOBAL": str(d / "gitconfig"),
+                    "GIT_AUTHOR_NAME": "Jane Doe", "GIT_AUTHOR_EMAIL": "jane.doe@example.com",
+                    "GIT_COMMITTER_NAME": "Jane Doe",
+                    "GIT_COMMITTER_EMAIL": "jane.doe@example.com"}
+        for tool in TOOLS:
+            (d / "bin").mkdir(exist_ok=True)
+            (d / "bin" / tool).symlink_to(shutil.which(tool))
+        self.git("init", "-q", "--bare", "-b", "main", str(self.bare), cwd=d)
+        self.git("init", "-q", "-b", "main", str(self.work), cwd=d)
+        for name in (".githooks/pre-push", ".gitleaks.toml", "tools/install-hooks.sh"):
+            (self.work / name).parent.mkdir(exist_ok=True)
+            shutil.copy(ROOT / name, self.work / name)
+        self.git("add", ".")
+        self.commit(TOKEN)
+        self.git("remote", "add", "origin", str(self.bare))
+        self.git("push", "-q", "origin", "main")
+        subprocess.run(["tools/install-hooks.sh"], cwd=self.work, env=self.env, check=True,
+                       capture_output=True)
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.work, env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self, text):
+        self.n += 1
+        (self.work / f"f{self.n}").write_text(f"{text}\n")
+        self.git("add", f"f{self.n}")
+        self.git("commit", "-q", "-m", f"c{self.n}")
+
+    def push(self, name, ok, *args, says="", moves=None, config=(), **env):
+        """Push, and compare the exit code, the output and the remote's refs with what is due."""
+        before = self.git("for-each-ref", cwd=self.bare)
+        r = subprocess.run(["git", *config, "push", *args], cwd=self.work, env={**self.env, **env},
+                           capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        moved = self.git("for-each-ref", cwd=self.bare) != before
+        due = (ok, ok if moves is None else moves)
+        assert (r.returncode == 0, moved) == due, f"{name}: rc {r.returncode}\n{out}"
+        assert says in out, f"{name}: no {says!r} in\n{out}"
+        assert TOKEN not in out, f"{name}: the output shows the token"
+        print("ok", name)
+
+    def start(self, branch):
+        self.git("checkout", "-q", "-B", branch, "origin/main")
+
+
+def kinds(lab, text, ok):
+    """One push of each kind, whose new commits hold `text`."""
+    word = "clean" if ok else "token"
+    one = "gitleaks scanned 1" if ok else "suspected secret"
+    b = f"{word}-new"
+    lab.start(b)
+    lab.commit(text)
+    lab.push(f"{word}: new branch", ok, "origin", b, says=one)
+    lab.push(f"{word}: tag", ok, "origin", f"{b}:refs/tags/{word}", says="" if ok else one)
+    lab.git("push", "-q", "--no-verify", "origin", f"origin/main:refs/heads/{word}-ff")
+    lab.start(f"{word}-ff")
+    lab.commit(text)
+    lab.commit("a line")
+    lab.push(f"{word}: fast-forward", ok, "origin", f"{word}-ff",
+             says="gitleaks scanned 2" if ok else one)
+    lab.git("push", "-q", "--no-verify", "origin", f"clean-base:refs/heads/{word}-lease")
+    lab.start(f"{word}-lease")
+    lab.commit(text)
+    lab.push(f"{word}: leased force-push", ok, "--force-with-lease", "origin", f"{word}-lease",
+             says=one)
+    lab.start(f"{word}-a")
+    lab.commit("a line")
+    lab.start(f"{word}-b")
+    lab.commit(text)
+    lab.push(f"{word}: several refs", ok, "--atomic", "origin", f"{word}-a", f"{word}-b",
+             says="gitleaks scanned 2" if ok else one)
+    lab.start(f"{word}-url")
+    lab.commit(text)
+    lab.push(f"{word}: bare address", ok, f"file://{lab.bare}", f"{word}-url", says=one)
+    lab.start(f"{word}-merge")
+    lab.commit("a line")
+    lab.git("merge", "-q", "--no-ff", "--no-commit", "clean-base")
+    lab.commit(text)
+    lab.push(f"{word}: only in a merge commit", ok, "origin", f"{word}-merge",
+             says="gitleaks scanned 2" if ok else one)
+
+
+def main():
+    assert shutil.which("gitleaks"), "gitleaks is not in PATH"
+    with tempfile.TemporaryDirectory() as d:
+        lab = Lab(pathlib.Path(d))
+        lab.start("clean-base")
+        lab.commit("a line")
+        lab.push("clean: first branch", True, "origin", "clean-base")
+        kinds(lab, "a line", True)
+        kinds(lab, TOKEN, False)
+
+        lab.push("nothing to push", True, "origin", "clean-new", moves=False)
+        lab.push("deleted branch", True, "origin", "--delete", "clean-new")
+        lab.start("removals")
+        lab.git("rm", "-q", "f1")
+        lab.git("commit", "-q", "-m", "remove f1")
+        lab.push("commit that only removes lines", True, "origin", "removals", says="0 add text")
+
+        # Without gitleaks: no new commit needs none, a new commit is refused.
+        bare = {"PATH": f"{d}/bin"}
+        lab.push("no gitleaks, nothing new", True, "origin", "removals:refs/tags/t1", **bare)
+        lab.start("none")
+        lab.commit("a line")
+        lab.push("no gitleaks", False, "origin", "none", says="--no-verify", **bare)
+
+        # origin's tracking refs say nothing about another repository, which lacks the old finding.
+        lab.git("init", "-q", "--bare", f"{d}/other.git")
+        lab.push("another push address", False, "origin", "none", says="suspected secret",
+                 config=("-c", f"remote.origin.pushurl={d}/other.git"))
+
+        # A gitleaks that scans nothing and exits 0.
+        script(lab.d / "zero" / "gitleaks", 'echo "12:00AM INF 0 commits scanned." >&2\n')
+        lab.push("0 commits scanned", False, "origin", "none", says="gitleaks scanned 0 commits",
+                 PATH=f"{d}/zero:{os.environ['PATH']}")
+
+        # The machine's own hook runs too, gets the remote's name, and can refuse.
+        script(lab.d / "hooks" / "pre-push", 'refs=$(cat); echo "machine $1 $refs" >&2\n'
+               '[ ! -e .git/hooks/pre-push ] || .git/hooks/pre-push "$@" <<<"$refs"\n'
+               'exit "$RC"\n')
+        with open(lab.d / "gitconfig", "a", encoding="utf-8") as f:
+            f.write(f"[core]\n\thooksPath = {lab.d}/hooks\n")
+        url = f"file://{lab.bare}"
+        lab.push("machine's hook refuses", False, "origin", "none", RC="1")
+        lab.push("machine's hook passes", True, url, "none",
+                 says="machine origin refs/heads/none", RC="0")
+        lab.push("machine's hook without gitleaks in PATH", True, "origin", "none:refs/heads/n2",
+                 says="machine origin", RC="0", **bare)
+
+        # It may call this file again, through a link in .git/hooks; that must end.
+        (lab.work / ".git/hooks").mkdir(exist_ok=True)
+        (lab.work / ".git/hooks/pre-push").symlink_to("../../.githooks/pre-push")
+        lab.push("machine's hook calls back", True, "origin", "none:refs/heads/n3", RC="0")
+    print("PASS")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -22,8 +22,8 @@ echo "installed: core.hooksPath = .githooks"
 if ! command -v gitleaks >/dev/null 2>&1; then
     cat >&2 <<'MSG'
 
-note: gitleaks is not in PATH. The pre-commit hook will skip scanning
-until you install it. Recommended:
+note: gitleaks is not in PATH. Until you install it, the pre-commit hook
+skips scanning and the pre-push hook refuses new commits. Recommended:
     nix-shell -p gitleaks      # one-shot
     nix profile install nixpkgs#gitleaks   # persistent
 MSG

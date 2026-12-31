@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Gitleaks pre-push hook.  Blocks a push whose new commits introduce secret material.
+#
+# core.hooksPath = .githooks replaces the machine's own hooks directory, so this file scans the
+# new commits and then calls the machine's pre-push as well, if there is one.  The scan reads
+# what the commits change, not commit or tag messages.
+#
+# The same file is in ddx/infra, ddx/site, and ddx/skills; tools/install-hooks.sh turns it on.
+set -euo pipefail
+
+refuse() {
+    printf '\npre-push: %s\n' "$1" >&2
+    cat >&2 <<'MSG'
+pre-push: nothing was pushed.  Resolve via one of:
+  - a real secret:   take it out of the commits first; what is pushed stays public
+  - false positive:  add `# gitleaks:allow` on that line, or a rule to .gitleaks.toml
+  - no gitleaks:     nix-shell -p gitleaks --run 'git push ...'
+  - bypass:          git push --no-verify  (only after a scan of the same commits elsewhere)
+MSG
+    exit 1
+}
+
+# repo ADDRESS: host/path, the same for the ssh, scp-like and https forms.
+repo() { sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#^([^/:]+):#\1/#; s#/*$##; s#\.git$##' <<<"$1"; }
+
+# scan NAME REFS: scan the commits in REFS (git's lines on stdin) that remote NAME lacks.
+scan() {
+    local sha range new want out got tips=()
+    while read -r _ sha _; do
+        [[ $sha =~ [1-9a-f] ]] || continue # all zeros: a deleted ref
+        git rev-parse -q --verify "$sha^{commit}" >/dev/null || refuse "$sha is not a commit."
+        tips+=("$sha")
+    done <<<"$2"
+    [ "${#tips[@]}" -gt 0 ] || return 0
+
+    range="${tips[*]} --not --remotes=$1"
+    # shellcheck disable=SC2086 # the range is several words
+    new=$(git rev-list --count $range) || refuse "cannot list the new commits."
+    [ "$new" -gt 0 ] || return 0
+
+    if ! command -v gitleaks >/dev/null; then
+        [ -n "$machine" ] || refuse "gitleaks is not in PATH, and $new new commits need a scan."
+        echo "pre-push: gitleaks is not in PATH; only the machine's hook scans" >&2
+        return 0
+    fi
+
+    # gitleaks exits 0 when its `git log` fails, and it misreads the log under some user
+    # settings.  So leave those out, and compare its count with git's own: the commits that add
+    # at least one line of text.  remerge also shows what a merge commit adds by itself.
+    range="--diff-merges=remerge $range"
+    # shellcheck disable=SC2086
+    want=$(GIT_CONFIG_GLOBAL=/dev/null git log --pretty=tformat:commit --numstat $range |
+        awk 'NF == 1 { seen = 0 }
+             NF > 2 && $1 + 0 > 0 && !seen { seen = 1; n++ }
+             END { print n + 0 }') ||
+        refuse "cannot read the new commits."
+    out=$(GIT_CONFIG_GLOBAL=/dev/null gitleaks git --verbose --redact --no-banner --no-color \
+        --log-opts="$range" . 2>&1) || refuse "gitleaks found a suspected secret, or failed:
+$out"
+    got=$(sed -nE 's/.* ([0-9]+) commits scanned.*/\1/p' <<<"$out")
+    [ "${got:-0}" -ge "$want" ] ||
+        refuse "gitleaks scanned ${got:-0} commits, but $want of the $new new ones add text:
+$out"
+    echo "pre-push: $new new commits, $want add text, gitleaks scanned ${got:-0}: no leaks" >&2
+}
+
+url=$2 refs=$(cat)
+[ -n "$refs" ] || exit 0
+
+# Tracking refs say what is public already, but only at the address that a remote fetches from.
+# So look for a remote that fetches from the pushed repository: $1 if it does, which may also be
+# a bare address.  If there is none, all commits count as new.
+name=$url
+while read -r r; do
+    [ "$(repo "$(git remote get-url "$r" 2>/dev/null)")" != "$(repo "$url")" ] || name=$r
+done < <(git remote && echo "$1")
+
+# The machine's hook may call a repository's hook in turn, hence the marker.
+machine="$(git config --global --type=path core.hooksPath || true)/pre-push"
+[ -x "$machine" ] && [ -z "${PRE_PUSH_CHAINED:-}" ] || machine=''
+
+scan "$name" "$refs"
+[ -z "$machine" ] || PRE_PUSH_CHAINED=1 "$machine" "$name" "$url" <<<"$refs"
