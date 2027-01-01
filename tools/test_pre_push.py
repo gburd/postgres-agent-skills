@@ -208,6 +208,10 @@ def main():
         lab.git("init", "-q", "--bare", f"{d}/other.git")
         lab.push("another push address", False, "origin", "none", says="suspected secret",
                  config=("-c", f"remote.origin.pushurl={d}/other.git"))
+        script(lab.d / "nosed" / "sed", "")
+        lab.push("address that can't be read", False, "origin", "none",
+                 says="cannot read the address", PATH=f"{d}/nosed:{os.environ['PATH']}",
+                 config=("-c", f"remote.origin.pushurl={d}/other.git"))
 
         # A gitleaks that scans too little and exits 0.
         script(lab.d / "zero" / "gitleaks", 'echo "12:00AM INF $N commits scanned." >&2\n')

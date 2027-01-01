@@ -84,9 +84,10 @@ url=$2 refs=$(cat)
 # Tracking refs say what is public already, but only at the address that a remote fetches from.
 # So look for a remote that fetches from the pushed repository: $1 if it does, which may also be
 # a bare address.  If there is none, all commits count as new.
+to=$(repo "$url") && [ -n "$to" ] || refuse "cannot read the address."
 name=$url
 while read -r r; do
-    [ "$(repo "$(git remote get-url "$r" 2>/dev/null)")" != "$(repo "$url")" ] || name=$r
+    [ "$(repo "$(git remote get-url "$r" 2>/dev/null)")" != "$to" ] || name=$r
 done < <(git remote && echo "$1")
 
 # The machine's hook may call a repository's hook in turn, hence the marker.
