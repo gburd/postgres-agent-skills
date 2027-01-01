@@ -48,6 +48,8 @@ scan() {
     # settings.  So leave those out, and compare its count with git's own: the commits that
     # have at least one hunk, without deleted files.  Every file is read as text and in full,
     # also a binary or a renamed one.  remerge also shows what a merge commit adds by itself.
+    # The options also win over settings of the repository or of `git -c`.
+    range="--root --no-color --default-prefix --date=default $range"
     range="--text --no-textconv --no-renames --diff-filter=d --diff-merges=remerge $range"
     # shellcheck disable=SC2086
     want=$(GIT_CONFIG_GLOBAL=/dev/null git log -p -U0 --pretty=tformat:commit $range |
@@ -56,7 +58,8 @@ scan() {
                       END { print n + 0 }') ||
         refuse "cannot read the new commits."
     out=$(GIT_CONFIG_GLOBAL=/dev/null gitleaks git --verbose --redact --no-banner --no-color \
-        --log-opts="$range" . 2>&1) || refuse "gitleaks found a suspected secret, or failed:
+        --log-opts="--pretty=medium $range" . 2>&1) ||
+        refuse "gitleaks found a suspected secret, or failed:
 $out"
     got=$(sed -nE 's/.* ([0-9]+) commits scanned.*/\1/p' <<<"$out")
     [ "${got:-0}" = "$want" ] ||

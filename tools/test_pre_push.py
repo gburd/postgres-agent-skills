@@ -166,6 +166,17 @@ def main():
         lab.git("commit", "-q", "-m", "moved")
         lab.push("token in a renamed file", False, "origin", "moved", says="suspected secret")
 
+        own = ("-c", "format.pretty=%h %s", "-c", "color.ui=always", "-c", "log.showRoot=false",
+               "-c", "log.date=relative")
+        lab.start("settings")
+        lab.commit("a line")
+        lab.push("log settings of the command", True, "origin", "settings",
+                 says="gitleaks scanned 1", config=own)
+        lab.git("checkout", "-q", "--orphan", "root")
+        lab.commit(TOKEN)
+        lab.push("token in a first commit", False, "origin", "root", says="suspected secret",
+                 config=own)
+
         # Without gitleaks: no new commit needs none, a new commit is refused.
         bare = {"PATH": f"{d}/bin"}
         lab.push("no gitleaks, nothing new", True, "origin", "removals:refs/tags/t1", **bare)
