@@ -45,6 +45,7 @@ class Lab:
         for name in (".githooks/pre-push", ".gitleaks.toml", "tools/install-hooks.sh"):
             (self.work / name).parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / name, self.work / name)
+        (self.work / "two").write_text("a line\nb line\n")
         self.git("add", ".")
         self.commit(TOKEN)
         self.git("remote", "add", "origin", str(self.bare))
@@ -56,11 +57,20 @@ class Lab:
         return subprocess.run(["git", *args], cwd=cwd or self.work, env=self.env, check=True,
                               capture_output=True, text=True).stdout.strip()
 
+    def save(self, name, text):
+        """Commit one file with this text."""
+        (self.work / name).parent.mkdir(exist_ok=True)
+        (self.work / name).write_text(f"{text}\n")
+        self.git("add", name)
+        self.git("commit", "-q", "-m", f"c{self.n}")
+
     def commit(self, text):
         self.n += 1
-        (self.work / f"f{self.n}").write_text(f"{text}\n")
-        self.git("add", f"f{self.n}")
-        self.git("commit", "-q", "-m", f"c{self.n}")
+        self.save(f"f{self.n}", text)
+
+    def cut(self):
+        """Commit the removal of one line from a file that stays."""
+        self.save("two", "a line")
 
     def push(self, name, ok, *args, says="", moves=None, config=(), **env):
         """Push, and compare the exit code, the output and the remote's refs with what is due."""
@@ -129,9 +139,32 @@ def main():
         lab.push("nothing to push", True, "origin", "clean-new", moves=False)
         lab.push("deleted branch", True, "origin", "--delete", "clean-new")
         lab.start("removals")
-        lab.git("rm", "-q", "f1")
-        lab.git("commit", "-q", "-m", "remove f1")
-        lab.push("commit that only removes lines", True, "origin", "removals", says="0 add text")
+        lab.cut()
+        lab.push("commit that only removes lines", True, "origin", "removals", says="1 change text")
+        lab.start("hidden")
+        lab.save(".gitattributes", "*.dat -diff")
+        lab.save("a.dat", TOKEN)
+        lab.push("token in a file without a diff", False, "origin", "hidden",
+                 says="suspected secret")
+        lab.git("config", "diff.conv.textconv", "true")
+        lab.start("conv")
+        lab.save(".gitattributes", "*.conv diff=conv")
+        lab.save("a.conv", TOKEN)
+        lab.push("token in a file with a converter", False, "origin", "conv",
+                 says="suspected secret")
+        lab.start("image")
+        lab.save("image", "a\0b")
+        lab.push("clean binary file", True, "origin", "image",
+                 says="1 change text, gitleaks scanned 1")
+        lab.start("binary")
+        lab.save("bin", "a\0" + TOKEN)
+        lab.push("token in a binary file", False, "origin", "binary", says="suspected secret")
+        # .gitleaks.toml leaves this path out, but not the name that the file gets later.
+        lab.start("moved")
+        lab.save("secrets/secrets.yaml", TOKEN)
+        lab.git("mv", "secrets/secrets.yaml", "plain")
+        lab.git("commit", "-q", "-m", "moved")
+        lab.push("token in a renamed file", False, "origin", "moved", says="suspected secret")
 
         # Without gitleaks: no new commit needs none, a new commit is refused.
         bare = {"PATH": f"{d}/bin"}
@@ -145,10 +178,18 @@ def main():
         lab.push("another push address", False, "origin", "none", says="suspected secret",
                  config=("-c", f"remote.origin.pushurl={d}/other.git"))
 
-        # A gitleaks that scans nothing and exits 0.
-        script(lab.d / "zero" / "gitleaks", 'echo "12:00AM INF 0 commits scanned." >&2\n')
+        # A gitleaks that scans too little and exits 0.
+        script(lab.d / "zero" / "gitleaks", 'echo "12:00AM INF $N commits scanned." >&2\n')
+        short = {"PATH": f"{d}/zero:{os.environ['PATH']}"}
         lab.push("0 commits scanned", False, "origin", "none", says="gitleaks scanned 0 commits",
-                 PATH=f"{d}/zero:{os.environ['PATH']}")
+                 N="0", **short)
+        lab.start("few")
+        lab.cut()
+        lab.commit("a line")
+        lab.push("one commit too few", False, "origin", "few",
+                 says="gitleaks scanned 1 commits, but 2", N="1", **short)
+        lab.push("one commit too many", False, "origin", "few",
+                 says="gitleaks scanned 3 commits, but 2", N="3", **short)
 
         # The machine's own hook runs too, gets the remote's name, and can refuse.
         script(lab.d / "hooks" / "pre-push", 'refs=$(cat); echo "machine $1 $refs" >&2\n'
