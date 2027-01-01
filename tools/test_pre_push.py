@@ -191,6 +191,12 @@ def main():
         lab.git("merge", "-q", "-m", "three", "m1", "m2")
         lab.push("merge of three", False, "origin", "m3", says="three or more")
 
+        lab.start("words")
+        lab.commit(TOKEN)
+        lab.git("commit", "-q", "--amend", "-m", "two words")
+        lab.push("source name with a space", False, "origin", "HEAD^{/two words}:refs/heads/s",
+                 says="suspected secret")
+
         # Without gitleaks: no new commit needs none, a new commit is refused.
         bare = {"PATH": f"{d}/bin"}
         lab.push("no gitleaks, nothing new", True, "origin", "removals:refs/tags/t1", **bare)
@@ -228,6 +234,8 @@ def main():
                  says="machine origin refs/heads/none", RC="0")
         lab.push("machine's hook without gitleaks in PATH", True, "origin", "none:refs/heads/n2",
                  says="machine origin", RC="0", **bare)
+        lab.push("machine's hook gets every ref", True, "origin", "none:refs/heads/n4",
+                 "clean-new:refs/heads/n5", says="refs/heads/n5 0000", RC="0")
 
         # It may call this file again, through a link in .git/hooks; that must end.
         (lab.work / ".git/hooks").mkdir(exist_ok=True)

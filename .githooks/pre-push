@@ -27,9 +27,11 @@ repo() { sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#^([^/:]+):#\1/#; s#/*$##; s#\.
 
 # scan NAME REFS: scan the commits in REFS (git's lines on stdin) that remote NAME lacks.
 scan() {
-    local sha range new many want out got tips=()
-    while read -r _ sha _; do
-        [[ $sha =~ [1-9a-f] ]] || continue # all zeros: a deleted ref
+    local line sha range new many want out got tips=()
+    while read -r line; do
+        line=${line% * *} # drop the remote's ref and object; the source name may hold spaces
+        sha=${line##* }
+        [[ ! $sha =~ ^0+$ ]] || continue # all zeros: a deleted ref
         git rev-parse -q --verify "$sha^{commit}" >/dev/null || refuse "$sha is not a commit."
         tips+=("$sha")
     done <<<"$2"
