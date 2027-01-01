@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Gitleaks pre-commit hook. Blocks commits that introduce secret material.
-# Skip with `git commit --no-verify` only if you understand the risk.
 #
 # Provenance: ddx/skills; configure with `git config core.hooksPath .githooks`.
 
@@ -10,7 +9,8 @@ set -euo pipefail
 .githooks/pre-push --staged
 
 if ! command -v gitleaks >/dev/null 2>&1; then
-    echo "gitleaks: not in PATH; install via 'nix-shell -p gitleaks' or skip with --no-verify" >&2
+    echo "gitleaks: not in PATH, so this commit isn't scanned for secrets;" \
+        "the push will be refused until gitleaks is in PATH (nix-shell -p gitleaks)" >&2
     exit 0
 fi
 
@@ -24,7 +24,7 @@ gitleaks: refusing to commit suspected secret material.
 Resolve via one of:
   - allow:   add `# gitleaks:allow` on the same line as the false positive
   - config:  add a rule to .gitleaks.toml at the repo root
-  - bypass:  git commit --no-verify  (only if you understand the risk)
+  - else:    stop and ask the maintainer; don't go round this hook
 MSG
     exit 1
 fi
