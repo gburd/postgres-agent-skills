@@ -163,10 +163,20 @@ def main():
         lab.start("binary")
         lab.save("bin", "a\0" + TOKEN)
         lab.push("token in a binary file", False, "origin", "binary", says="suspected secret")
-        # .gitleaks.toml leaves this path out, but not the name that the file gets later.
+        # No path is left out of the scan, nor are sops' own lines in a file.
+        for path in ("secrets/secrets.yaml", "secrets/.sops.yaml", ".sops.yaml"):
+            lab.start("plain")
+            lab.save(path, f"sops:\n    token: {TOKEN}")
+            lab.push(f"token in {path}", False, "origin", "plain", says="suspected secret")
+        # The configuration leaves this path out, but not the name that the file gets later.
         lab.start("moved")
-        lab.save("secrets/secrets.yaml", TOKEN)
-        lab.git("mv", "secrets/secrets.yaml", "plain")
+        conf = (ROOT / ".gitleaks.toml").read_text()
+        lab.save(".gitleaks.toml",
+                 conf.replace("[allowlist]\n", "[allowlist]\npaths = ['''excluded''']\n"))
+        lab.save("excluded", TOKEN)
+        lab.push("token in an excluded file", True, "origin", "moved:refs/heads/excluded",
+                 says="gitleaks scanned 2")
+        lab.git("mv", "excluded", "plain")
         lab.git("commit", "-q", "-m", "moved")
         lab.push("token in a renamed file", False, "origin", "moved", says="suspected secret")
 

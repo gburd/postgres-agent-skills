@@ -15,13 +15,7 @@ useDefault = true
 [allowlist]
 description = "ddx/skills local exceptions"
 
-# sops-encrypted blobs. Each value is ENC[AES256_GCM,...]; treat the file
-# as opaque ciphertext.
-paths = [
-    '''secrets/secrets\.yaml''',
-    '''secrets/\.sops\.yaml''',
-    '''\.sops\.yaml''',
-]
+# No path is left out, so that a secret put into any file is found.
 
 # Common docker-compose / dev-env placeholder credentials. None of these
 # match real production passwords.
