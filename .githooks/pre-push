@@ -3,7 +3,7 @@
 #
 # core.hooksPath = .githooks replaces the machine's own hooks directory, so this file scans the
 # new commits and then calls the machine's pre-push as well, if there is one.  The scan reads
-# what the commits change, not commit or tag messages.
+# what the commits change, and the commit and tag messages.
 #
 # The same file is in ddx/infra, ddx/site, and ddx/skills; tools/install-hooks.sh turns it on.
 set -euo pipefail
@@ -27,7 +27,7 @@ repo() { sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#^([^/:]+):#\1/#; s#/*$##; s#\.
 
 # scan NAME REFS: scan the commits in REFS (git's lines on stdin) that remote NAME lacks.
 scan() {
-    local line sha range new many want out got tips=()
+    local line sha range objects new many want out got tips=()
     while read -r line; do
         line=${line% * *} # drop the remote's ref and object; the source name may hold spaces
         sha=${line##* }
@@ -39,14 +39,26 @@ scan() {
 
     range="${tips[*]} --not --remotes=$1"
     # shellcheck disable=SC2086 # the range is several words
+    objects=$(git rev-list --objects --no-object-names --filter=tree:0 $range) ||
+        refuse "cannot list the new commits and tags."
+    [ -n "$objects" ] || return 0
+    # shellcheck disable=SC2086
     new=$(git rev-list --count $range) || refuse "cannot list the new commits."
-    [ "$new" -gt 0 ] || return 0
 
     if ! command -v gitleaks >/dev/null; then
+        [ "$new" -gt 0 ] || return 0 # a new tag on a published commit
         [ -n "$machine" ] || refuse "gitleaks is not in PATH, and $new new commits need a scan."
         echo "pre-push: gitleaks is not in PATH; only the machine's hook scans" >&2
         return 0
     fi
+
+    out=$(git cat-file --batch <<<"$objects" |
+        gitleaks stdin --verbose --redact --no-banner --no-color 2>&1) ||
+        refuse "gitleaks found a suspected secret in a commit or tag message, or failed:
+$out"
+    grep -q 'scanned ~[1-9]' <<<"$out" || refuse "gitleaks read no commit or tag message:
+$out"
+    [ "$new" -gt 0 ] || return 0
 
     # git shows nothing of what a merge of three or more commits adds by itself.
     # shellcheck disable=SC2086

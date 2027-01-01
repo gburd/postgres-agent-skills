@@ -135,6 +135,10 @@ def main():
         lab.push("clean: first branch", True, "origin", "clean-base")
         kinds(lab, "a line", True)
         kinds(lab, TOKEN, False)
+        # A gitleaks that says how much it scanned, and always exits 0.
+        script(lab.d / "zero" / "gitleaks",
+               'echo "INF $N commits scanned. INF scanned ~$BYTES bytes" >&2\n')
+        short = {"PATH": f"{d}/zero:{os.environ['PATH']}", "BYTES": "0"}
 
         lab.push("nothing to push", True, "origin", "clean-new", moves=False)
         lab.push("deleted branch", True, "origin", "--delete", "clean-new")
@@ -197,9 +201,21 @@ def main():
         lab.push("source name with a space", False, "origin", "HEAD^{/two words}:refs/heads/s",
                  says="suspected secret")
 
+        lab.start("message")
+        lab.git("commit", "-q", "--allow-empty", "-m", f"see {TOKEN}")
+        lab.push("token in a commit message", False, "origin", "message", says="message")
+        lab.git("tag", "-a", "-m", f"see {TOKEN}", "bad-tag", "origin/main")
+        lab.push("token in a tag message", False, "origin", "bad-tag", says="message")
+        lab.git("tag", "-a", "-m", "a line", "good-tag", "origin/main")
+        lab.push("no message scanned", False, "origin", "good-tag",
+                 says="read no commit or tag message", N="0", **short)
+        lab.push("tag on a published commit", True, "origin", "good-tag")
+
         # Without gitleaks: no new commit needs none, a new commit is refused.
         bare = {"PATH": f"{d}/bin"}
         lab.push("no gitleaks, nothing new", True, "origin", "removals:refs/tags/t1", **bare)
+        lab.git("tag", "-a", "-m", "a line", "t2", "origin/main")
+        lab.push("no gitleaks, tag on a published commit", True, "origin", "t2", **bare)
         lab.start("none")
         lab.commit("a line")
         lab.push("no gitleaks", False, "origin", "none", says="--no-verify", **bare)
@@ -214,8 +230,7 @@ def main():
                  config=("-c", f"remote.origin.pushurl={d}/other.git"))
 
         # A gitleaks that scans too little and exits 0.
-        script(lab.d / "zero" / "gitleaks", 'echo "12:00AM INF $N commits scanned." >&2\n')
-        short = {"PATH": f"{d}/zero:{os.environ['PATH']}"}
+        short["BYTES"] = "9"
         lab.push("0 commits scanned", False, "origin", "none", says="gitleaks scanned 0 commits",
                  N="0", **short)
         lab.start("few")
