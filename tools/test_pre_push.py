@@ -185,6 +185,12 @@ def main():
         lab.push("token in a replaced commit", False, "origin", "old", says="suspected secret")
         lab.git("replace", "-d", "old")
 
+        for b in ("m1", "m2", "m3"):
+            lab.start(b)
+            lab.commit("a line")
+        lab.git("merge", "-q", "-m", "three", "m1", "m2")
+        lab.push("merge of three", False, "origin", "m3", says="three or more")
+
         # Without gitleaks: no new commit needs none, a new commit is refused.
         bare = {"PATH": f"{d}/bin"}
         lab.push("no gitleaks, nothing new", True, "origin", "removals:refs/tags/t1", **bare)

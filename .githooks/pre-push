@@ -27,7 +27,7 @@ repo() { sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#^([^/:]+):#\1/#; s#/*$##; s#\.
 
 # scan NAME REFS: scan the commits in REFS (git's lines on stdin) that remote NAME lacks.
 scan() {
-    local sha range new want out got tips=()
+    local sha range new many want out got tips=()
     while read -r _ sha _; do
         [[ $sha =~ [1-9a-f] ]] || continue # all zeros: a deleted ref
         git rev-parse -q --verify "$sha^{commit}" >/dev/null || refuse "$sha is not a commit."
@@ -45,6 +45,12 @@ scan() {
         echo "pre-push: gitleaks is not in PATH; only the machine's hook scans" >&2
         return 0
     fi
+
+    # git shows nothing of what a merge of three or more commits adds by itself.
+    # shellcheck disable=SC2086
+    many=$(git rev-list --count --min-parents=3 $range) || refuse "cannot list the new commits."
+    [ "$many" = 0 ] ||
+        refuse "$many new commits merge three or more at once; merge one branch at a time."
 
     # gitleaks exits 0 when its `git log` fails, and it misreads the log under some user
     # settings.  So leave those out, and compare its count with git's own: the commits that
