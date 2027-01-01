@@ -7,6 +7,8 @@
 #
 # The same file is in ddx/infra, ddx/site, and ddx/skills; tools/install-hooks.sh turns it on.
 set -euo pipefail
+# A push sends the objects themselves, so read those and not their local replacements.
+export GIT_NO_REPLACE_OBJECTS=1
 
 refuse() {
     printf '\npre-push: %s\n' "$1" >&2

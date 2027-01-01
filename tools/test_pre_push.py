@@ -177,6 +177,14 @@ def main():
         lab.push("token in a first commit", False, "origin", "root", says="suspected secret",
                  config=own)
 
+        lab.start("new")
+        lab.commit("a line")
+        lab.start("old")
+        lab.commit(TOKEN)
+        lab.git("replace", "old", "new")
+        lab.push("token in a replaced commit", False, "origin", "old", says="suspected secret")
+        lab.git("replace", "-d", "old")
+
         # Without gitleaks: no new commit needs none, a new commit is refused.
         bare = {"PATH": f"{d}/bin"}
         lab.push("no gitleaks, nothing new", True, "origin", "removals:refs/tags/t1", **bare)
