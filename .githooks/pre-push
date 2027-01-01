@@ -3,7 +3,9 @@
 #
 # core.hooksPath = .githooks replaces the machine's own hooks directory, so this file scans the
 # new commits and then calls the machine's pre-push as well, if there is one.  The scan reads
-# what the commits change, and the commit and tag messages.
+# what the commits change, and the commit and tag messages.  It also refuses a plain value in
+# secrets/*.yaml, which gitleaks misses when it's made of words.  pre-commit asks for that check
+# alone, on the index, with --staged.
 #
 # The same file is in ddx/infra, ddx/site, and ddx/skills; tools/install-hooks.sh turns it on.
 set -euo pipefail
@@ -21,6 +23,36 @@ pre-push: nothing was pushed.  Resolve via one of:
   - anything else:   stop and ask the maintainer; don't go round this hook
 MSG
     exit 1
+}
+
+# encrypted: fail unless each secrets/*.yaml in the output of `git diff-tree -z` on stdin is as
+# sops writes it.  This doesn't parse yaml.  It knows the lines that sops writes for our files,
+# and refuses any other, be it a block of text, a plain comment, or no yaml at all.  sops leaves
+# empty values as they are, and its own settings are plain.  Names a key, never a value.
+encrypted() {
+    local rec path at="to be committed" out bad=0
+    while IFS= read -r -d '' rec; do
+        [[ $rec = :* ]] || { at="in commit ${rec%% *}"; continue; }
+        IFS= read -r -d '' path || return 1
+        [[ $path = secrets/*.yaml && $path != secrets/.sops.yaml ]] || continue
+        rec=${rec% *} # drop the status; the new object is the last word then
+        # cat -v, because some awks end a line at a zero byte.
+        out=$(git cat-file blob "${rec##* }" | LC_ALL=C cat -v | LC_ALL=C awk '
+            BEGIN { b = "[A-Za-z0-9+/=]+"
+                    enc = "ENC\\[AES256_GCM,data:" b ",iv:" b ",tag:" b ",type:[a-z]+\\]"
+                    key = "^ *(- +)*[A-Za-z0-9_./-]+:"
+                    value = "(" enc "|\"\"|null|[{][}]|\\[\\])" }
+            /^[^ ]/ { settings = /^sops:$/ }
+            settings || bad { next }
+            { sub("(^| )#(" enc ")?$", "") }
+            $0 ~ key "( " value ")?$" || $0 ~ "^ *(- +)*" value "?$" { next }
+            { bad = "line " NR ", no key" }
+            $0 ~ key "( |$)" { sub(/:( .*)?$/, ""); sub(/^[ -]+/, "")
+                               bad = "line " NR ", key " $0 }
+            END { print bad ? bad : "encrypted" }') || out="cannot be read"
+        [ "$out" = encrypted ] || { printf '%q %s: %s\n' "$path" "$at" "$out" >&2; bad=1; }
+    done
+    return "$bad"
 }
 
 # repo ADDRESS: host/path, the same for the ssh, scp-like and https forms.
@@ -43,6 +75,11 @@ scan() {
     objects=$(git rev-list --objects --no-object-names --filter=tree:0 $range) ||
         refuse "cannot list the new commits and tags."
     [ -n "$objects" ] || return 0
+    # shellcheck disable=SC2086
+    git rev-list $range | git diff-tree --stdin -r --root --diff-merges=separate --diff-filter=d \
+        -z -- secrets | encrypted ||
+        refuse "a secrets file has a plain value, or a line that sops doesn't write (see above).
+Encrypt it with sops in every new commit that has it.  No mark or rule lets it through."
     # shellcheck disable=SC2086
     new=$(git rev-list --count $range) || refuse "cannot list the new commits."
 
@@ -90,6 +127,15 @@ $out"
 $out"
     echo "pre-push: $new new commits, $want change text, gitleaks scanned ${got:-0}: no leaks" >&2
 }
+
+if [ "$*" = --staged ]; then
+    # Compare with the empty tree, which lists all files of the index, also for a first commit.
+    git diff-index --cached -z "$(git hash-object -t tree --stdin </dev/null)" -- secrets |
+        encrypted && exit 0
+    echo "pre-commit: a secrets file has a plain value, or a line that sops doesn't write" \
+        "(see above).  Nothing was committed; encrypt the file with sops first." >&2
+    exit 1
+fi
 
 url=$2 refs=$(cat)
 [ -n "$refs" ] || exit 0

@@ -221,6 +221,21 @@ def main():
                  says="read no commit or tag message", N="0", **short)
         lab.push("tag on a published commit", True, "origin", "good-tag")
 
+        # Both hooks refuse a plain value in secrets/*.yaml, also one in which gitleaks finds
+        # nothing.  The test in ddx/infra, which has such files, covers the forms of a line.
+        enc = "ENC[AES256_GCM,data:bWFkZSB1cA==,iv:bWFkZQ==,tag:dXA=,type:str]"
+        for name, value, ok in (("encrypted", enc, True), ("plain", "correct horse", False)):
+            lab.start(name)
+            lab.save("secrets/a.yaml", f"key-a: {enc}\nkey-b: {value}")
+            lab.push(f"{name} value in a secrets file", ok, "origin", name,
+                     says="" if ok else "line 2, key key-b")
+            r = subprocess.run([ROOT / ".githooks/pre-commit"], cwd=lab.work, env=lab.env,
+                               capture_output=True, text=True)
+            assert (r.returncode == 0) == ok, f"pre-commit, {name}: rc {r.returncode}\n{r.stderr}"
+            assert ok or "line 2, key key-b" in r.stderr, r.stderr
+            assert "horse" not in r.stderr, "pre-commit shows the value"
+            print("ok pre-commit:", name)
+
         # Without gitleaks: no new commit needs none, a new commit is refused.
         bare = {"PATH": f"{d}/bin"}
         lab.push("no gitleaks, nothing new", True, "origin", "removals:refs/tags/t1", **bare)
