@@ -218,7 +218,7 @@ def main():
         lab.push("no gitleaks, tag on a published commit", True, "origin", "t2", **bare)
         lab.start("none")
         lab.commit("a line")
-        lab.push("no gitleaks", False, "origin", "none", says="--no-verify", **bare)
+        lab.push("no gitleaks", False, "origin", "none", says="ask the maintainer", **bare)
 
         # origin's tracking refs say nothing about another repository, which lacks the old finding.
         lab.git("init", "-q", "--bare", f"{d}/other.git")

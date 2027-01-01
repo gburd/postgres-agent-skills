@@ -15,9 +15,10 @@ refuse() {
     cat >&2 <<'MSG'
 pre-push: nothing was pushed.  Resolve via one of:
   - a real secret:   take it out of the commits first; what is pushed stays public
-  - false positive:  add `# gitleaks:allow` on that line, or a rule to .gitleaks.toml
+  - false positive:  amend the commit that adds the line with `# gitleaks:allow` at its end,
+                     or add a rule to .gitleaks.toml
   - no gitleaks:     nix-shell -p gitleaks --run 'git push ...'
-  - bypass:          git push --no-verify  (only after a scan of the same commits elsewhere)
+  - anything else:   stop and ask the maintainer; don't go round this hook
 MSG
     exit 1
 }
